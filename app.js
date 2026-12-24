@@ -1,6 +1,6 @@
 /* Ludothèque de Poche — v2 */
 'use strict';
-const VERSION_APPLI = '2.0.2';
+const VERSION_APPLI = '2.0.3';
 const CLE = 'ludotheque_poche_v2';
 const ANCIENNE_CLE = 'ludotheque_poche_v1';
 const CLE_ECRAN = 'ludotheque_ecran';
@@ -18,6 +18,11 @@ const JEUX_BASE = [
   { id: 'skyjo', nom: 'Skyjo', type: 'skyjo', cible: 100, sens: 'bas', drive: '' },
   { id: 'uno', nom: 'Uno', type: 'uno', cible: 500, sens: 'haut', drive: '' }
 ];
+/* Règles rangées sur le Drive de la famille : présentes d'office sur tous les appareils */
+const REGLES_PAR_DEFAUT = {
+  flip7: 'https://drive.google.com/open?id=1TJ0gC7hKESqa7E3-Y34aBNou8wBgwSSa&usp=drive_fs',
+  skyjo: 'https://drive.google.com/open?id=1RcEeeaOqpr2Q-8VX0xo7qbkPCXI9M0a_&usp=drive_fs'
+};
 const ANIMAUX = ['Vache Limousine', 'Chien Beauceron', 'Escargot', 'Hippopotame', 'Vache Highland', 'Singe'];
 const F7_COUL = ['#C0245F', '#50555D', '#557308', '#BE2F3B', '#166A80', '#237A3C', '#7A3192', '#8E2536', '#3A7520', '#A85808', '#B81B1B', '#3B62AE', '#444A55'];
 
@@ -99,6 +104,14 @@ function charger() {
     if (ancien) { const e = migrer(JSON.parse(ancien)); localStorage.setItem(CLE, JSON.stringify(e)); return e; }
   } catch (err) { console.warn('Lecture impossible', err); }
   return etatVide();
+}
+function reglesParDefaut(e) {
+  e.reglesPosees = e.reglesPosees || {};
+  Object.entries(REGLES_PAR_DEFAUT).forEach(([id, lien]) => {
+    const g = e.jeux.find((j) => j.id === id);
+    if (g && e.reglesPosees[id] !== lien) { if (!g.drive) g.drive = lien; e.reglesPosees[id] = lien; }
+  });
+  return e;
 }
 function sauver() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch (err) { console.warn(err); } }
 
@@ -737,6 +750,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- démarrage ---------- */
-etat = charger();
+etat = reglesParDefaut(charger());
+sauver();
 rendre();
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
