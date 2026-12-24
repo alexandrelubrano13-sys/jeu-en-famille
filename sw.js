@@ -1,5 +1,5 @@
 /* Ludothèque de Poche — fonctionne sans Internet */
-const VERSION = 'ludotheque-2.0.0';
+const VERSION = 'ludotheque-2.0.2';
 const FICHIERS = [
   './', './index.html', './style.css', './app.js', './manifest.json',
   './images/icon-180.png', './images/icon-192.png', './images/icon-512.png',

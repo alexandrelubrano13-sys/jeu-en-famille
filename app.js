@@ -1,6 +1,6 @@
 /* Ludothèque de Poche — v2 */
 'use strict';
-const VERSION_APPLI = '2.0.0';
+const VERSION_APPLI = '2.0.2';
 const CLE = 'ludotheque_poche_v2';
 const ANCIENNE_CLE = 'ludotheque_poche_v1';
 const CLE_ECRAN = 'ludotheque_ecran';
@@ -180,7 +180,6 @@ let morceaux = [], anim = null;
 function taille() { toile.width = innerWidth; toile.height = innerHeight; }
 addEventListener('resize', taille); taille();
 function confettis(n = 110) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = ['#22D3EE', '#FBBF24', '#A78BFA', '#34D399', '#FB7185', '#ffffff'];
   for (let i = 0; i < n; i++) morceaux.push({ x: Math.random() * toile.width, y: -20 - Math.random() * 100, w: 6 + Math.random() * 7, h: 8 + Math.random() * 8, c: c[i % c.length], vx: (Math.random() - 0.5) * 6, vy: 3 + Math.random() * 5, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.22 });
   if (!anim) anime();
@@ -305,6 +304,7 @@ function vueJeu(jeu) {
   else if (jeu.type === 'flip7') corps = corpsFlip7(jeu, p);
   else if (jeu.type === 'uno') corps = corpsUno(jeu, p);
   else corps = corpsSaisie(jeu, p);
+  if (!p.fini && nbManches(p)) corps += `<button class="bouton danger" data-action="nouvelle-partie">${ic.relancer}Nouvelle partie</button>`;
   $('#contenu').innerHTML = `<div class="vue">${corps}</div>`;
 }
 
@@ -426,44 +426,44 @@ const VISE = [[0, 0], [0, -90], [-90, 0], [90, 0], [0, 90], [0, 180]];
 const de = { val: etat0de(), ax: 0, ay: 0, roule: false, lance: false };
 function etat0de() { return 1; }
 function vueDe() {
-  enteteApp('Dé des animaux', 'Touchez le dé ou le bouton pour lancer');
+  enteteApp('Dé des animaux', 'Touchez le dé pour le lancer');
   const [tx, ty] = VISE[de.val - 1];
   if (!de.lance) { de.ax = tx; de.ay = ty; }
-  $('#contenu').innerHTML = `<div class="vue" style="gap:0">
+  $('#contenu').innerHTML = `<div class="vue vue-de">
     <button class="scene" data-action="lancer" aria-label="Lancer le dé"><span class="ombre"></span><span id="eclats"></span>
       <span class="lanceur"><span class="incline"><span class="cube" style="transform:rotateX(${de.ax}deg) rotateY(${de.ay}deg)">
-      ${PLACE.map((pl, k) => `<span class="face" style="transform:${pl} translateZ(110px)"><img src="images/face${k + 1}.jpg" alt="${ANIMAUX[k]}"><span class="biseau"></span><span class="points">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[k + 1].includes(i) ? 'p' : ''}"></i>`).join('')}</span></span>`).join('')}
+      ${PLACE.map((pl, k) => `<span class="face" style="transform:${pl} translateZ(calc(var(--c) / 2))"><img src="images/face${k + 1}.jpg" alt="${ANIMAUX[k]}"><span class="biseau"></span><span class="points">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[k + 1].includes(i) ? 'p' : ''}"></i>`).join('')}</span></span>`).join('')}
       </span></span></span></button>
-    <div class="resultat" id="resultat">${resultatDe(false)}</div>
-    <button class="bouton-lancer" data-action="lancer" ${de.roule ? 'disabled' : ''}>${ic.relancer}Lancer le dé</button>
-    <div class="historique">${(etat.de.hist || []).map((h) => `<span><strong>${h}</strong>${ANIMAUX[h - 1]}</span>`).join('')}</div></div>`;
+    <p id="annonce" class="lecteur" aria-live="polite"></p></div>`;
 }
-function resultatDe(pop) {
-  if (de.roule) return '<span style="font-weight:600;font-size:15px">Le dé roule…</span>';
-  return `<b class="${pop ? 'pop' : ''}">${ANIMAUX[de.val - 1]}</b><span>Face ${de.val}</span>`;
+/* Tirage équitable : générateur cryptographique du téléphone, sans biais entre les 6 faces */
+function hasard6() {
+  if (window.crypto && crypto.getRandomValues) {
+    const t = new Uint32Array(1); let x;
+    do { crypto.getRandomValues(t); x = t[0]; } while (x >= 4294967292);
+    return 1 + (x % 6);
+  }
+  return 1 + Math.floor(Math.random() * 6);
 }
 function lancerDe() {
   if (de.roule) return;
-  const v = 1 + Math.floor(Math.random() * 6), [tx, ty] = VISE[v - 1];
+  const v = hasard6(), [tx, ty] = VISE[v - 1];
   const suivant = (a, t, tours) => { const m = ((a % 360) + 360) % 360; let r = a - m + tours * 360 + t; if (r < a + 540) r += 360; return r; };
-  const doux = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Le lancer s'anime toujours, même si le téléphone a « Supprimer les animations » activé :
+  // c'est l'action demandée par la personne, courte et sans clignotement.
+  const doux = false;
   de.val = v; de.lance = true;
   const cube = $('.cube'), lanceur = $('.lanceur'), ombre = $('.ombre');
   const fin = () => {
     de.roule = false;
-    etat.de.hist = [v, ...(etat.de.hist || [])].slice(0, 4); sauver();
     if (nav.ecran !== 'de') return;
-    $('#resultat').innerHTML = resultatDe(true);
-    $('.bouton-lancer').disabled = false;
-    $('.historique').innerHTML = etat.de.hist.map((h) => `<span><strong>${h}</strong>${ANIMAUX[h - 1]}</span>`).join('');
+    const an = $('#annonce'); if (an) an.textContent = ANIMAUX[v - 1];
     if (!doux) eclats();
     ton(880, 0.14, 'triangle', 0.1); ton(1320, 0.18, 'sine', 0.06, 0.06);
   };
   if (doux || !cube) { de.ax = tx; de.ay = ty; if (cube) cube.style.transform = `rotateX(${tx}deg) rotateY(${ty}deg)`; fin(); return; }
   de.roule = true;
   de.ax = suivant(de.ax, tx, 2); de.ay = suivant(de.ay, ty, 3);
-  $('#resultat').innerHTML = resultatDe(false);
-  $('.bouton-lancer').disabled = true;
   [lanceur, ombre].forEach((el) => { el.classList.remove('saute'); void el.offsetWidth; el.classList.add('saute'); });
   cube.style.transition = 'transform 1.5s cubic-bezier(.12,.72,.2,1)';
   requestAnimationFrame(() => { cube.style.transform = `rotateX(${de.ax}deg) rotateY(${de.ay}deg)`; });
@@ -477,8 +477,8 @@ function eclats() {
   const zone = $('#eclats'); if (!zone) return;
   const c = ['#22D3EE', '#FBBF24', '#F472B6', '#A78BFA', '#34D399'];
   zone.innerHTML = `<span class="halo" style="border-color:${c[de.val % 5]}"></span>` + Array.from({ length: 14 }, (_, k) => {
-    const a = (k / 14) * Math.PI * 2 + 0.2, d = 150 + (k % 3) * 22;
-    return `<span class="eclat" style="background:${c[k % 5]};border-radius:${k % 2 ? '2px' : '50%'};--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d)}px"></span>`;
+    const a = (k / 14) * Math.PI * 2 + 0.2, d = 0.7 + (k % 3) * 0.1;
+    return `<span class="eclat" style="background:${c[k % 5]};border-radius:${k % 2 ? '2px' : '50%'};--dx:calc(var(--c) * ${(Math.cos(a) * d).toFixed(3)});--dy:calc(var(--c) * ${(Math.sin(a) * d).toFixed(3)})"></span>`;
   }).join('');
   setTimeout(() => { if (zone.isConnected) zone.innerHTML = ''; }, 900);
 }
@@ -611,7 +611,7 @@ function validerUno(jeu) {
   etat.joueurs.forEach((j) => { s[j.id] = j.id === g.id ? somme : 0; });
   memoriser(p, `la manche ${p.manches.length + 1} (${g.nom} +${somme})`);
   cloreManche(jeu, p, { s });
-  brouillon.uno.cartes = [];
+  brouillon.uno.cartes = []; brouillon.uno.gagnant = null;
   sauver();
   if (!verifierFin(jeu, p)) { toast(`+${somme} pts pour ${g.nom}`); ton(720, 0.12); vibre(22); }
   rendre();
@@ -668,8 +668,13 @@ const actions = {
     p.manches = JSON.parse(s.m); p.encours = JSON.parse(s.e); p.fini = false; delete p.gagnant;
     sauver(); toast('Annulé : ' + s.l); ton(330, 0.1); rendre();
   },
-  'nouvelle-partie': (b) => {
-    if (!partie(nav.jeuId).fini && b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Toucher encore pour tout effacer'; return; }
+  'nouvelle-partie': () => {
+    const jeu = jeuDe(nav.jeuId), p = partie(nav.jeuId);
+    if (p.fini || !nbManches(p)) { actions['confirmer-nouvelle'](); return; }
+    ouvrirFeuille(`${titreFeuille('Nouvelle partie de ' + esc(jeu.nom) + ' ?', 'Les scores de la partie en cours seront effacés.')}
+      <div class="deux"><button class="bouton contour" data-action="fermer">Non, continuer</button><button class="bouton plein" data-action="confirmer-nouvelle" style="--accent:#F87171;--accent-sombre:#2A0606">Oui, recommencer</button></div>`);
+  },
+  'confirmer-nouvelle': () => {
     const p = partie(nav.jeuId), n = etat.joueurs.length;
     const prochain = n ? (((p.premierDonneur || 0) + p.manches.length) % n + n) % n : 0;
     etat.parties[nav.jeuId] = { manches: [], encours: null, premierDonneur: prochain, fini: false, pile: [], maj: Date.now(), gagnant: p.gagnant };
